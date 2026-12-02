@@ -67,6 +67,25 @@ a bot per project/client/family member, or any multi-profile gateway setup.
    `seven-3d`, bot "Seven III D"). Terminal output redacts the token as `***`,
    so re-grepping `.env` confirms the KEY is present but never the VALUE —
    verify the value with `getMe`, not by reading it back.
+5. When you set or change a token on an EXISTING (already-served) profile, push
+   the change to the running gateway immediately with the `reconcile-platforms`
+   control verb — no restart, no 30s rescan wait:
+   ```bash
+   cd /usr/local/lib/hermes-agent && HERMES_HOME=/root/.hermes/profiles/<name> \
+     <venv>/bin/python3 -c "
+   import json
+   from pathlib import Path
+   from hermes_cli.gateway_platform_live import reconcile_running_gateway_platforms
+   r = reconcile_running_gateway_platforms('<name>', Path('/root/.hermes/profiles/<name>'), timeout=30)
+   print(json.dumps(r, indent=2, default=str))
+   "
+   ```
+   `<venv>` = the committed env at
+   `/root/.hermes/installs/<key>/environments/<id>/venv` (from `facts.json`).
+   A good answer shows `"changed": true` and the platform `"connected"`. If it
+   reports the platform still `"disabled"`, the token/allowlist in that profile's
+   `.env` is wrong — fix it and re-run. The verb also prints what it could not
+   start with a `reasons` map.
 
 Same pattern for Discord/Slack/Matrix/Signal: drop the platform's token into
 the profile's `.env`. The new bot appears without a restart.
@@ -97,7 +116,20 @@ the profile's `.env`. The new bot appears without a restart.
   `(platform, token)`, the gateway parks the SECOND claimant's adapter
   (`fatal / duplicate_credential` in runtime status) and keeps running — the
   default profile claims first, so the parked one is always the secondary's and
-  goes silent. Give every bot its own token.
+  goes silent. Give every bot its own token. **A token COMMENTED OUT in a cloned
+  profile's `.env` is still the same credential trap:** clones often carry the
+  source profile's token value behind a `#` prefix, so "just uncomment it" is a
+  duplicate — the value is byte-identical to another profile's active token.
+  Always mint a NEW token; never uncomment a cloned token. The gateway's
+  `_refuse_duplicate_claim` / `_adapter_credential_fingerprint` rejects it on
+  reconnect even though it was never active.
+- **A fresh bot cannot deliver until the user messages it once.** Telegram
+  refuses a bot's `sendMessage` to a chat the user has not opened with that bot
+  (`400 Bad Request: chat not found`). After connecting a new token, the first
+  cron delivery fails with `platform ... not configured/enabled` replaced by
+  `Telegram send failed: Chat not found` — the token is fine, the user just
+  hasn't `/start`ed the new bot. Have them press Start (or send any message) in
+  the bot's chat, THEN re-trigger the delivery.
 - **The profile may already exist with keys but no token.** A cloned profile
   can sit idle for days before the user supplies a bot token ("set up the 3rd
   bot" → profile `seven-3d` already had provider keys but a commented-out

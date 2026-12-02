@@ -1,7 +1,7 @@
 ---
 name: audit-fix-loop
 description: Self-correcting audit-fix-review-merge loop until a repo is clean.
-version: 2.1.0
+version: 2.2.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos]
@@ -35,7 +35,7 @@ Write three things for the repo, then reuse them every round:
 
 **VERIFY the setup with the user before the first dispatch.** Show the lenses, standing boundaries, and structural levers, and get explicit approval. The loop runs on a bounded agent budget, and a wrong lens or boundary wastes a full round (or a full loop). The user knows the repo's invariants better than the docs reveal. Only dispatch round 1 after approval. Do NOT re-ask in later rounds: the setup is stable once verified.
 
-Worked instances: `references/kb-agent.md` (the first repo run through this loop), `references/music-library.md` + `references/music-library-scope.md`.
+Write the approved lenses, boundaries, and levers into the repo (or a note beside it) and reuse that note every round. This skill does not ship per-repo examples.
 
 ## The audit
 
@@ -48,11 +48,7 @@ Dispatch N agents, each reviewing the WHOLE repo through one lens against the sa
 
 No bundled coder, cross-check, consolidation, or review dispatcher exists. Those phases go through `agent-dispatch`, using the `cursor` / `claude-code-agents` patterns (fix coders with `auto_create_pr=False`, a consolidation coder, a review agent emitting a VERDICT line).
 
-**Backends and models.** Pick the backend per phase through `agent-dispatch`. Default models per phase:
-- cursor: `grok-4.7` for audit and review; `composer-2.5` for everything else (cross-check, coder, consolidate, migration).
-- claude: `opus-5-5` for a full audit, review, and convergence rounds; `sonnet-5-5` for delta audit, cross-check, coder, consolidate, and fix.
-
-Verify a model string against the live catalog before pinning a new one. NEVER dispatch `fable-5-2` unless the user explicitly asks (too expensive). Observed: a grok-4.7 review catches materially more than composer-2.5. Examples: a whole additional fail-closed cursor class, a cover-cleanup data-loss race, and a unique-index migration that fails on pre-existing dupes. Treat its REQUEST_CHANGES as high-signal, and expect it to surface the symmetric cases a weaker review lets through. If a backend hits its usage limit, switch backend for that phase rather than stalling.
+**Backends and models.** Pick the backend and the model from the per-phase table in `agent-dispatch`. Pass the model explicitly. `dispatch-audit.py` defaults to `composer-2.5`, so set `CURSOR_MODEL` from the audit row (`grok-4.7`) when using that script. Do not dispatch `fable` unless the user explicitly asks. If a backend hits its usage limit, switch backend for that phase rather than stalling.
 
 **Cost reductions:**
 - (a) **DIFFERENTIAL AUDIT.** After round 1, audit only `git diff <last_audited_sha>..HEAD` plus the importers of the changed files. Put the range in the lens FOCUS and record the last audited SHA per round; the bundled scripts have no built-in delta mode. This catches REGRESSIONS from the prior round's fixes but MISSES pre-existing debt in UNCHANGED files. So still run a FULL sweep at round 1, about every 5 rounds, and on the final convergence rounds. Otherwise the architecture loop silently stops surfacing new debt.
@@ -70,19 +66,19 @@ The audit is only as good as the SHA pin. Each report states its audited SHA on 
 Every step below that touches code or reads the repo is an **agent dispatch via `agent-dispatch`** (cursor cloud agent or local claude, per the backend chosen above), not parent work. The parent ONLY: classifies, surfaces design decisions to the user, and applies the merge (App identity; self-approve is blocked). Do not self-audit, self-cross-check, self-code, self-consolidate, or self-review.
 
 1. **Audit** against a pinned `origin/main` SHA: dispatch the N lens agents.
-2. **Cross-check** every finding against live code. Dispatch ONE cross-check agent and give it the merged findings list. It runs `git fetch && git reset --hard origin/main`, verifies each cited file:line on live main, drops fixed/false/stale leads, and re-emits only confirmed findings with corrected file:line (plus DROPPED-with-reason). Each finding is a LEAD, not a fact.
+2. **Cross-check** every finding against live code. Dispatch ONE cross-check agent and give it the merged findings list. On a Cursor cloud VM it may `git fetch && git reset --hard origin/main`. On a local agent (`claude -p`), it must `git status` first and then `git fetch && git merge --ff-only origin/main` — never `reset --hard` on a tree that can hold local work. It verifies each cited file:line on live main, drops fixed/false/stale leads, and re-emits only confirmed findings with corrected file:line (plus DROPPED-with-reason). Each finding is a LEAD, not a fact.
 3. **Classify** (PARENT; the only step that is not an agent): code bug (fix) vs design decision (ask the user) vs accepted risk (label, don't fix). Looping over the last two wastes iterations.
 4. **Dispatch** disjoint fix coders, with tickets framed as INVARIANTS (below). The fix phase ALWAYS goes through coders. Self-coding is a deviation the user will question, even for small diffs.
 5. **Consolidate** the round's branches into ONE PR. Dispatch ONE consolidation coder: fresh branch from `origin/main`, cherry-pick each branch, keep-ALL on conflicts, run the full suite + gates, push ONE branch.
 6. **Review** against the boundary checklist + symmetric surfaces. Dispatch ONE review agent (see `cursor` / `claude-code-agents`: VERDICT line; on cursor, `pr_url` in CloudRepository and `auto_create_pr=False`). The parent only applies the verdict via the App identity.
-7. **Merge** (PARENT): approve as a DISTINCT identity, then merge the single PR (one CI run, one merge, no BEHIND cascade). Branch protection requires 1 approving review from a write-access identity. The identity that OPENS the PR (the agent PAT) CANNOT self-approve: `gh pr merge` fails with "At least 1 approving review is required by reviewers with write access". Approve via the review-bot GitHub App, then merge: `TOKEN=$(python3 /root/.config/gen-installation-token.py) && gh api repos/<o>/<r>/pulls/<n>/reviews -H "Authorization: Bearer $TOKEN" -f event=APPROVE -f body="Approved via hermes-sevenai-reviewer bot"`, then `gh pr merge <n> --merge` (or the GitHub MCP `merge_pull_request`). Re-post the APPROVE after any push to the PR, because dismiss_stale_reviews resets reviewDecision (see pitfalls).
+7. **Merge** (PARENT) through `ship-pr`: approve as the review-bot App, then merge the single PR. The identity that opens the PR cannot self-approve. Re-post the APPROVE after any push, because dismiss_stale_reviews resets reviewDecision (see pitfalls). Merge-state diagnosis (`BEHIND`, `DIRTY`, `BLOCKED`) is also `ship-pr`.
 8. **Re-audit**, but only after `gh pr list --state open` is empty AND `origin/main` has advanced past the round's base.
 
 ## Pinned-SHA audit (prevent stale clones)
 
 Cloud agent VMs reuse a cached repo clone. An audit dispatched after merges can still read pre-merge code and re-report already-fixed items. Fix this at DISPATCH time:
 1. Only dispatch after `git fetch origin` and after `gh pr list --state open` shows nothing blocking. Compute `EXPECTED=$(git rev-parse origin/main)`.
-2. Inject that SHA into every audit prompt: "Before auditing, run `git fetch origin && git reset --hard origin/main`, then verify `git rev-parse HEAD == <EXPECTED>`. If it differs, re-fetch and retry — do NOT audit a stale checkout. State the HEAD sha you audited on your first line."
+2. Inject that SHA into every audit prompt. A Cursor cloud brief may say `git fetch origin && git reset --hard origin/main`. A local `claude -p` brief must say: if `git status --short` is not empty, stop; otherwise `git fetch origin && git merge --ff-only origin/main`. Then verify `git rev-parse HEAD == <EXPECTED>`. If it differs, re-fetch and retry — do not audit a stale checkout. State the HEAD sha on the first line. Never put `reset --hard` in a local brief.
 3. If a report's self-stated SHA ≠ current `origin/main`, discard the WHOLE report. Every finding in it is stale.
 
 ## Fix and audit by INVARIANT, not by location
@@ -95,15 +91,7 @@ Whack-a-mole (fixed X but not sibling Y) comes from naming ONE surface and trust
 
 ## Consolidate the round into ONE PR
 
-Merging N PRs one at a time forces every remaining PR BEHIND (update-branch → re-approve → re-CI each). Instead:
-- Dispatch N coders in parallel on DISJOINT file sets, each with `auto_create_pr=False` (push its branch only, so there are no stray PRs to close).
-- Dispatch ONE consolidation coder: fresh branch from `origin/main`, cherry-pick each branch, keep-ALL on conflicts, run the full suite, push ONE branch with `auto_create_pr=True`.
-- Open ONE PR and run ONE review whose prompt ENUMERATES every branch's intended change, then merge.
-
-Traps:
-- Two branches editing the SAME function cherry-pick into last-writer-wins, which silently drops the first guard. Enumerate every guard in the consolidation prompt and require keep-both.
-- COMPLEMENTARY pairs (two helpers implementing one invariant) look like alternatives. Name the invariant and require that both survive.
-- A 'remove dead code' branch is STALE once a sibling makes that symbol live. Keep the symbol, drop only the removal, and verify the net-zero diff.
+Merging N PRs one at a time forces every remaining PR through update-branch, re-approval, and re-CI. Dispatch the disjoint coders with no PR (`auto_create_pr=False`), then follow `agent-dispatch/references/consolidation.md`: one consolidation coder, keep both, one PR, one review, one merge through `ship-pr`.
 
 ## Classify, don't loop
 
@@ -144,7 +132,6 @@ Rules for running levers:
 
 ## References
 
-- `references/pitfalls.md`: every pitfall from past loop runs (CI/merge mechanics, stale clones, consolidation traps, and the bug-class catalogue: TOCTOU, cursors, migrations, SSRF, secrets in URLs/logs, choke points…), plus the dispatch-backend pitfalls (volatile Cursor venv path, usage limits).
+- `references/pitfalls.md`: pitfalls from past loop runs, including dispatch-backend pitfalls (volatile Cursor venv path, usage limits).
 - `references/architecture-pass.md`: techniques for the opt-in architecture loop.
-- `references/batching-and-limit-fixes.md`, `references/fix-scope-verification.md`, `references/verifying-fixes-and-regressions.md`: focused notes on batching/bind-limit fixes, fix-scope checks, and regression verification.
-- `references/kb-agent.md`, `references/music-library.md`, `references/music-library-scope.md`: worked per-repo setups.
+- Consolidation procedure: `agent-dispatch/references/consolidation.md`. Merge-state diagnosis: `ship-pr`.

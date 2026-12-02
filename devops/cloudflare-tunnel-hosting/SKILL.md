@@ -128,6 +128,8 @@ silently never matches a service token. Verify end-to-end with the two headers.
   exercise the client path (browser render; Range request against the origin
   with the public Host header). "You only got a 200" is the tell that you
   stopped at the status code.
+- **Access gating propagates with lag — do not conclude gating failed from an immediate unauthed 200.** After POSTing the DNS record, PUTting tunnel ingress, and PUTting the Access app, an unauthenticated request can still return 200 (page served ungated) for ~20-30s before it flips to a 302 → `cloudflareaccess.com/cdn-cgi/access/login/…`. Re-test after ~30s before chasing a config error that isn't there.
+- **A quick tunnel (`cloudflared tunnel --url http://127.0.0.1:PORT`) gives a throwaway `https://<random>.trycloudflare.com` link for one-off file handoffs — but the host's own resolver often can't resolve the fresh subdomain while public resolvers can.** The link works from a phone/browser even when the VPS's `curl` returns "Could not resolve host"; verify externally (`nslookup <host> 1.1.1.1`, or `curl --resolve <host>:443:<ip>`). The link dies when the `cloudflared` process exits — not for permanent services; use the tunnel+Access path above for those.
 - **Renaming an exposed hostname = three edits, and the Access-app PUT is
   strict.** Update tunnel ingress (PUT the full ingress list), swap the DNS
   CNAME (create new, delete old), then PUT the Access app. That PUT rejects a
@@ -192,13 +194,16 @@ hostnames `kb.sevend.io` (app :8000) + `media.sevend.io` (MinIO :9000) +
 :5000) + `mcp.sevend.io` (MCP :8002) + `ab.sevend.io` (:8003) + `nsfw.sevend.io`
 (:8443) + `hordes.sevend.io` (:8080, topdown-shooter static client) +
 `cinecards.sevend.io` (:2567, CineCards Colyseus server, Docker `deploy-server-1`
-on host loopback, repo `/root/cinecards`). Access gating: `kb`, `media`, `tdah-2026`, `kba`, `ab`, `cinecards`, `hordes`, `music-library`, `cheryo-energy`, `chiryo-energie` → app 'KB Reader' (10 hostnames, one shared login session); `mcp` → 'KB MCP'; `nsfw` → 'NSFW Chat' (all three apps `session_duration: 720h` = 30-day session). Fly-hosted hostnames (orange-cloud, not on this VPS/tunnel — gated by the same KB Reader app): `music-library.sevend.io`, `cheryo-energy.sevend.io`, `chiryo-energie.sevend.io`. MinIO creds
+on host loopback, repo `/root/cinecards`) + `stream.sevend.io` (:8004, video file
+server `/root/stream-media/server.py`, stdlib http.server with Range + attachment
+headers). Access gating: `kb`, `media`, `tdah-2026`, `kba`, `ab`, `cinecards`, `hordes`, `music-library`, `cheryo-energy`, `chiryo-energie`, `stream` → app 'KB Reader' (11 hostnames, one shared login session); `mcp` → 'KB MCP'; `nsfw` → 'NSFW Chat' (all three apps `session_duration: 720h` = 30-day session). Fly-hosted hostnames (orange-cloud, not on this VPS/tunnel — gated by the same KB Reader app): `music-library.sevend.io`, `cheryo-energy.sevend.io`, `chiryo-energie.sevend.io`. MinIO creds
 `kb-admin` in `.env`. Tunnel token at `/root/.hermes/cloudflared-token.txt`. Runs
 under systemd: `kb-stream.service` (:8000), `tdah-2026.service` (:8001,
 `Environment=TAG_FILTER=sommet-tdah-2026`), `kb-agent.service` (:5000),
 `kb-mcp.service` (:8002, FastMCP), `cloudflared-sevend.service` (tunnel), and
 `topdown-shooter.service` (:8080, Caddy file-server over
-`/root/topdown-shooter/apps/client/dist`). Restart:
+`/root/topdown-shooter/apps/client/dist`), and `stream.service` (:8004, video
+file server over `/root/stream-media`). Restart:
 `systemctl restart kb-stream tdah-2026 cloudflared-sevend`. Re-discover IDs via
 the API rather than trusting hardcoded values.
 

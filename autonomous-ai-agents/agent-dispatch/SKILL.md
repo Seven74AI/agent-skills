@@ -1,7 +1,7 @@
 ---
 name: agent-dispatch
 description: "Route coding/review/research to the right sub-agent (cursor/claude/codex/opencode) and never miss a needs-input signal. Use when dispatching sub-agents from a loop."
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos]
@@ -40,7 +40,7 @@ Loops that call this router:
 | Backend | Use when | Route to |
 |---|---|---|
 | **Cursor cloud** (default) | Any repo-scoped coding, review, audit or research. It offloads the VPS, gives each agent an isolated VM, and the `cursor_sdk` gives a programmatic done signal. | `cursor` |
-| **Claude Code, local** (`claude -p` / Agent SDK) | (a) The task needs **VPS-only access**: files outside the repo checkout, local services or daemons, local secrets or env. (b) **Cursor quota is exhausted** (`usage_limit_exceeded` / on-demand limit). (c) A step needs a real blocking ask; see the notification table. | `claude-code-agents` (future `claude-dispatch`) |
+| **Claude Code, local** (`claude -p` / Agent SDK) | (a) The task needs **VPS-only access**: files outside the repo checkout, local services or daemons, local secrets or env. (b) **Cursor quota is exhausted** (`usage_limit_exceeded` / on-demand limit). (c) A step needs a real blocking ask; see the notification table. | `claude-code-agents` |
 | **Codex CLI** | Not used in loops. Use it only on explicit request. If you do, use `codex app-server` for anything that might need a decision. | `codex` |
 | **OpenCode** | Not used in loops. Use it only on explicit request, via `opencode serve` for anything that might need a decision. | `opencode` |
 
@@ -88,6 +88,8 @@ Rules:
    - **An empty summary is not a failure.** Check the branch and PR state before re-dispatching.
 4. **Isolation.** Use a fresh agent or session per slice (Claude: `--no-session-persistence`, and no resuming a per-role session across slices). Give parallel local agents separate worktrees. Run slices that touch the same files sequentially.
 5. **Capture output to a file, not `| tail`.** Write it outside the repo (in `/tmp` or the scratch dir), because a file in the workdir fails clean-tree gates.
+6. **A bare `terminal(background=True, notify=True)` dispatch is not a watcher.** It fires only at process exit, so a sub-agent that stops on `NEEDS_INPUT` looks like a clean finish, and the exit notice may not arrive as its own turn. Outside a loop that already has a queue, stream the output and print a distinct `NEEDS_INPUT` versus `done` marker, or poll the process. Do not treat exit-notify alone as the wake-up.
+7. **Pre-stage approval-gated operations before dispatch.** A child `claude -p` or Cursor cloud agent that needs `git clone`, `git push`, `rm -rf`, a destructive reset, or a permission prompt stops on `NEEDS_INPUT` and cannot approve itself. Clone the repo in the parent and hand over the local path, run the destructive command yourself, or scope the child's tools so it never asks.
 
 ## Brief contract (put this in every brief)
 
@@ -267,8 +269,3 @@ async for ev in sse(f"{base}/event"):                    # opened BEFORE any pro
 
 When N parallel coders on disjoint file sets each push a branch, fold them into ONE PR rather than merging N PRs. Merging N PRs one by one forces each remaining PR to go through `update-branch`, re-approval and re-CI. See `references/consolidation.md`.
 
-## Known stale claims in the L2 skills (fix when touching them)
-
-- **`cursor`** points at `scripts/dispatch_cloud_agents.py`. That script exists only in the seven-assistant profile, not in canonical. Its `DONE_STATUS` pattern also works for only one run per script, so use one watcher per run (contract point 2).
-- **`claude-code-agents`** says `-p` "skips permission confirmations". They are **denied**, so check `permission_denials`. It also frames Claude as the "fallback when Cursor is unavailable"; the backend choice belongs to this router.
-- **`codex` / `opencode`** say "submit 'yes' if it asks". That doesn't apply to `exec` / `run`. Use app-server / serve mode when a sub-agent must block for a decision.

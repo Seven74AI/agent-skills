@@ -15,9 +15,11 @@ config.json:
   "max_concurrent": 3
 }
 
-Every agent: read CONTEXT.md + ADRs (intended design), then `git fetch &&
-git reset --hard origin/main`, verify HEAD == expected_sha, state audited SHA on
-line one, loop internally until exhausted, report findings pipe-delimited:
+Every agent: read CONTEXT.md + ADRs (intended design). This dispatcher is local
+`claude -p`, so the brief must NOT `git reset --hard`. If `git status --short`
+is non-empty, stop. Otherwise `git fetch origin && git merge --ff-only origin/main`,
+verify HEAD == expected_sha, state audited SHA on line one, loop internally until
+exhausted, report findings pipe-delimited:
 `file:line-range | severity | what | why | fix | confidence`.
 Reports written to <out_dir>/<lens>.md.
 """
@@ -39,7 +41,9 @@ def build_prompt(lens, focus, boundaries, expected_sha):
         "STEP 0 (design): read CONTEXT.md and docs/decisions/*.md (ADRs) to learn the intended "
         "design, invariants, and terminology. Audit the code AGAINST the documented design, not "
         "against cold code reading.\n\n"
-        "STEP 1 (mandatory): run `git fetch origin && git reset --hard origin/main`, then verify "
+        "STEP 1 (mandatory, local tree): if `git status --short` is not empty, stop and "
+        "report DIRTY — do not `git reset --hard`. Otherwise run "
+        "`git fetch origin && git merge --ff-only origin/main`, then verify "
         f"`git rev-parse HEAD == {expected_sha}`. If it differs, re-fetch and retry — do NOT audit "
         "a stale checkout. State the HEAD sha you audited on your first output line.\n\n"
         f"YOUR LENS AND FOCUS:\n{focus}\n\n"

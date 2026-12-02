@@ -1,12 +1,11 @@
-# Consolidation: N parallel branches → ONE PR (stub)
+# Consolidation: N parallel branches → ONE PR
 
-This reference is the single owner of the "keep-both cherry-pick" procedure. Today it is copied across
-`implement`, `audit-fix-loop`, `claude-code-agents` and the profile `claude-code`. For the conflict
+This reference is the single owner of the keep-both cherry-pick procedure. For the conflict
 resolution itself, load **`resolving-merge-conflicts`**: preserve both intents, read the primary
 sources for each hunk, never `--abort`, run the project's checks, then finish.
 
-> STUB: the existing copies still need to be merged into this file. Until then, the outline below
-> collects the agreed procedure from those sources.
+Claude worktree mechanics (shared venv, merge from the main checkout, max-turns) live in
+`implement-loop/references/claude-worktrees.md`. Do not copy this procedure back into a backend skill.
 
 ## Procedure
 
@@ -22,6 +21,8 @@ sources for each hunk, never `--abort`, run the project's checks, then finish.
    - **List every guard and every intended change** from every branch in the brief, and mark every file
      touched by more than one branch as keep-ALL. Two branches editing the same function cherry-pick into
      last-writer-wins and silently drop the first guard.
+   - **Complementary pairs** (two helpers implementing one invariant) look like alternatives. Name the invariant and keep both.
+   - **A "remove dead code" branch goes stale** once a sibling makes that symbol live. Keep the symbol, drop only the removal, and check the net diff.
    - **Hooks:** `git cherry-pick --continue` hangs on pre-commit hooks. Use
      `GIT_EDITOR=true git -c core.hooksPath=/dev/null cherry-pick --continue`; `--no-verify` is not
      valid on `cherry-pick --continue` in every git version.

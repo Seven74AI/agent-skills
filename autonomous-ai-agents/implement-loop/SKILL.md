@@ -47,7 +47,7 @@ Nothing below is hard-coded in the method. Set these once per environment and in
 
 ## Model assignment
 
-Use the per-phase table in `agent-dispatch` — this skill does not pin models. In short: PLANNER and REVIEWER use the planning+review row (Cursor `grok-4.7` / Claude `opus-5-5`; a stronger reasoner, and its REQUEST_CHANGES are high-signal); CODER uses the coding row (Cursor `composer-2.5` / Claude `sonnet-5-5`). Never `fable` by default. Verify the model string against the backend's live catalog before pinning — catalogs are server-side and change, and a wrong string fails at spawn (Cursor: `invalid_model`).
+Use the per-phase table in `agent-dispatch` — this skill does not pin models. In short: PLANNER and REVIEWER use the planning and review row (Cursor `grok-4.7` / Claude `claude-opus-5-5`; a stronger reasoner, and its REQUEST_CHANGES are high-signal); CODER uses the coding row (Cursor `composer-2.5` / Claude `claude-sonnet-5-5`). Never `fable` by default. Verify the model string against the backend's live catalog before pinning — catalogs are server-side and change, and a wrong string fails at spawn (Cursor: `invalid_model`).
 
 ## Pre-dispatch (once per run)
 

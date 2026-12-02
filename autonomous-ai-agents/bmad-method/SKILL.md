@@ -20,7 +20,7 @@ Installing, setting up, or running the BMAD method (github.com/bmad-code-org/BMA
 
 - Skills are THIN RENDER WRAPPERS: each SKILL.md is a stub telling the agent to run `uv run {project-root}/_bmad/scripts/render_skill.py --project-root {project-root} --skill {skill-root}` then follow the printed workflow. The real workflow renders at runtime into `_bmad/render/<skill>/.../step-*.md` step files.
 - Render runtime = uv + Python; Node is only for the `npx skills` installer. BUT the build's test/verify steps still need the REPO's own toolchain (the pinned node version, deps) — the cloud env must provide it, or the build fails at the test step even though the render succeeded. See references/default-env.md for baking node into the env.
-- Two modules. core-tools (12 skills): `bmad` (help/router/setup), bmad-customize, bmad-deep-recon, bmad-forge-idea, bmad-review, bmad-shard-pro, bmad-ingest, bmad-brainstorming, bmad-advanced-elicitation, bmad-facilitate, bmad-party-mode, bmod-core-tools. method (16): six named agents `bmad-agent-{analyst,architect,dev,pm,po,ux-designer}` plus bmad-build, bmad-build-auto, bmad-code-review, bmad-architecture, bmad-ux, bmad-qa-generate-e2e-tests, bmad-retrospective, bmad-walkthrough, bmad-project-context, bmod-method.
+- Two modules. core-tools (12 skills): `bmad` (help/router/setup), bmad-customize, bmad-deep-recon, bmad-forge-idea, bmad-review, bmad-shard-pro, bmad-ingest, bmad-brainstorming, bmad-advanced-elicitation, bmad-facilitate, bmad-party-mode, bmod-core-tools. method (14): six named agents `bmad-agent-{analyst,architect,dev,pm,po,ux-designer}` plus bmad-build, bmad-build-auto, bmad-code-review, bmad-qa-generate-e2e-tests, bmad-retrospective, bmad-walkthrough, bmad-project-context, bmod-method. (`bmad-architecture` and `bmad-ux` were dropped in v7; pre-v7 installs listed 16.)
 - Headless entry point = `bmad-build-auto` ("...end to end WITHOUT human interaction... usually by an orchestrator"). `bmad-retrospective` also supports `-H/--headless`.
 
 ## Install (project-scoped, isolated)
@@ -33,7 +33,16 @@ npx -y skills add bmad-code-org/BMAD-METHOD/skills/method --skill '*' -a claude-
 
 - Default scope is project → skills land in `<repo>/.claude/skills/` (copy mode), isolated from `~/.claude/skills`. Do NOT use `-g/--global` unless every project should be affected.
 - `--list` (without `--json`) previews available skills read-only. The CLI detects the environment and installs non-interactively — no prompts to handle.
-- Pin the version: `main` is pre-release and moving (v7 preview, version string `6.13.0-next`). Pin by commit SHA in the install source — `npx skills add "bmad-code-org/BMAD-METHOD/skills/core-tools#<sha>" --skill '*' -a claude-code -y --copy` — because the generated `skills-lock.json` (v2) stores a per-skill content hash but NO commit field, so the lockfile alone does not pin the commit. Never run `bmad setup` or `skills update` unattended — they invoke `npx skills update` and silently move you to a newer (breaking) v7. Vendoring the skills + `_bmad/` into the repo makes the commit itself the pin: nothing is fetched at runtime.
+
+### Global install (multiple coding tools)
+
+Add `-g/--global` to install to user-level dirs instead of a project. Pass `-a`/`--agent` with MULTIPLE agents SPACE-separated (NOT comma): `npx -y skills add "bmad-code-org/BMAD-METHOD/skills/core-tools#v7.1.0" -g --agent claude-code cursor --skill '*' -y --copy`.
+
+- Always pass `-a` explicitly: when the CLI runs inside Hermes it auto-detects `hermes-agent` as the target and installs to the wrong place if `-a` is omitted.
+- Cursor is a "universal agent" in the skills CLI (its `skillsDir` is `.agents/skills`), so a GLOBAL Cursor install writes to `~/.agents/skills/` — NOT `~/.cursor/skills/`. `~/.cursor/skills-cursor/` is Cursor's own built-in skills, not the user-skills dir.
+- Claude Code global skills land in `~/.claude/skills/`.
+- Use `--copy` so skill files are real on-disk copies rather than links into the transient npx clone cache.
+- Pin the version: v7 is released (tags `v7.0.0`–`v7.1.0`); `main` runs ahead of the tags and moves. Pin by release tag in the install source — `npx skills add "bmad-code-org/BMAD-METHOD/skills/core-tools#v7.1.0" --skill '*' -a claude-code -y --copy` (or `#<sha>` for an exact commit) — because the generated `skills-lock.json` (v2) stores a per-skill content hash but NO tag/commit field, so the lockfile alone does not pin the source. Never run `bmad setup` or `skills update` unattended — they invoke `npx skills update` and silently move you off the pinned tag. Vendoring the skills + `_bmad/` into the repo makes the commit itself the pin: nothing is fetched at runtime.
 
 ## Setup (_bmad)
 
@@ -42,9 +51,17 @@ uv run --no-cache .claude/skills/bmad/scripts/setup.py --project-root <repo> --s
 uv run --no-cache .claude/skills/bmad/scripts/setup.py --project-root <repo> --skill .claude/skills/bmad           # creates _bmad/ + runtime
 ```
 
-- `--status` prints one JSON object; `bmad_exists:false` + `next:"bmad setup"` means setup is needed. Setup is non-interactive when `pending_questions` is empty.
+For a GLOBAL install the skill lives in `~/.claude/skills/`, so use absolute paths AND pass `--root ~/.claude/skills` — without it setup sees only the single `bmad` skill and reports the other module's `scripts` as `missing`:
+
+```bash
+uv run --no-cache ~/.claude/skills/bmad/scripts/setup.py --project-root <repo> --skill ~/.claude/skills/bmad --root ~/.claude/skills --status
+uv run --no-cache ~/.claude/skills/bmad/scripts/setup.py --project-root <repo> --skill ~/.claude/skills/bmad --root ~/.claude/skills --module-answers <answers.toml>
+```
+
+- `--status` prints one JSON object; `bmad_exists:false` + `next:"bmad setup"` means setup is needed. Setup runs non-interactively ONLY when `pending_questions` is empty.
+- When `pending_questions` is non-empty, answer with `--module-answers <file>` — TOML shaped `[modules.<code>]` with string values (e.g. `[modules.method]\nrepo_topology = "monorepo"`). Default questions: core-tools `design_system` (empty string = none) and method `repo_topology` (`monorepo` | `polyrepo`). Read the exact keys + defaults from the `--status` JSON `pending_questions` array; the `module` code is the bare name (`core-tools`, `method`), not `bmod-*`.
 - Config lives in `_bmad/config.toml` (project_name, output_folder default `_bmad-output`). Overrides go in `_bmad/custom/`.
-- Output/ticket tree lands in `_bmad-output/` — gitignore it OR commit it (durable plans/results live there); decide once per repo.
+- Git disposition — commit `_bmad/`, gitignore `_bmad-output/`. This is BMAD's own design: it ships internal `.gitignore` files under `_bmad/render/` (`*`, cache) and `_bmad/custom/` (`*.user.toml`) precisely so `_bmad/` commits cleanly as a vendored runtime. A gitignored `_bmad/` forces every cloud-agent sandbox / other-human clone to re-run setup and drift the config; committing it shares one config+runtime across workers. `_bmad-output/` (plans/tickets) stays gitignored so per-worker generated artifacts don't churn the tree. Stage ONLY `_bmad/` + `.gitignore` for that commit (skip `.hermes/` and other untracked noise), and commit with `--no-verify` when the repo has a husky pre-commit hook — `lint-staged && lint && typecheck && test` runs the FULL test suite on every commit regardless of whether any source file changed, so a pure vendored-tooling commit still burns minutes in an irrelevant gate.
 
 ## Headless dispatch (works under root)
 
@@ -111,7 +128,7 @@ BMAD uses ONE `claude -p` session that fans out internally via Task subagents. T
 - **The build commits locally, never pushes** — confirm with `git log -1` / the commit SHA in the plan, not the agent's self-report.
 - **`_bmad-output/` is untracked by default** — it dirties the tree and blocks the NEXT run unless gitignored or committed.
 - **BMAD is not Hermes-native** — its skills run inside the worker, not Hermes; the bridge is natural-language dispatch, no direct skill interop.
-- **Version volatility** — `main` is pre-release; pin the install, never deep-integrate against skill internals.
+- **Version volatility** — `main` runs ahead of the release tags (v7 is released: `v7.0.x`–`v7.1.0`); pin the install to a tag, never deep-integrate against skill internals.
 - **The worker cannot write `.npmrc` (and similar dotfiles) — Claude Code's permission harness flags them "sensitive file" and denies the Write.** The dev agent will not work around it and leaves the task unchecked. The orchestrator writes the file directly (its own file tools are not under that harness) and flips the story status.
 - **gds-dev-story leaves the story `in-progress`, not `review`, when it hits an item only the orchestrator/user can resolve** (repo-settings changes like enabling GitHub Pages, or a file write the harness denied). Resolve those items, then mark the story `done` in sprint-status.yaml and the story file yourself.
 - **Verify the implementation, not just the worker's summary.** After gds-dev-story, independently run `npm ci && npm run typecheck && npm run lint && npm test && npm run build` before committing — the agent's "all checks pass" must be reproduced.

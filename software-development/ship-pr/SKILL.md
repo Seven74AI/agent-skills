@@ -53,12 +53,10 @@ Posts as `hermes-sevenai-reviewer[bot]` (App ID 3788528, installation 134194993)
 stays on.
 
 **Token script — one path only:** `/root/.hermes/scripts/gen-installation-token.py`
-is the single supported installation-token script (it prints a 1-hour token and
-reads the App key from `/root/.hermes/profiles/reviewer/home/.config/hermes-sevenai-reviewer.pem`).
-The older `/root/.config/gen-installation-token.py` still exists and still
-appears in some skills (`cursor-cloud-agents`, `claude-code-agents`, `implement`)
-— treat those references as stale and use the `/root/.hermes/scripts/` path
-everywhere.
+is the installation-token script (it prints a 1-hour token and reads the App
+key from `/root/.hermes/profiles/reviewer/home/.config/hermes-sevenai-reviewer.pem`).
+`/root/.config/gen-installation-token.py` is a symlink to that same file. Name
+the `/root/.hermes/scripts/` path in new text.
 
 **Auto-merge + approval fires the merge, no second `gh pr merge` needed.** Set
 auto-merge FIRST (`gh pr merge <n> --auto --squash`), then post the bot APPROVE:
@@ -179,7 +177,18 @@ settles in a few seconds — poll, don't skip the merge on it. `BEHIND` needs th
 branch updated: `gh pr update-branch` may be absent from the installed gh, so do it
 manually — `git fetch origin main`, `git merge origin/main --no-edit` on the PR
 branch, `git push` — then re-post the APPROVE (the push dismisses it again) and
-re-poll to `CLEAN`.
+re-poll to `CLEAN`. The API form, when you do not want a local checkout, is
+`gh api -X PUT repos/<owner>/<repo>/pulls/<n>/update-branch`.
+
+**DIRTY** is a real content conflict, not a stale base. Diagnose without a worktree:
+`git merge-tree $(git merge-base origin/main origin/<branch>) origin/main origin/<branch>`.
+A block with `base` / `our` / `theirs` and no `result` blob is a conflict. A `result`
+line merged cleanly. Send the coder back to the existing branch with each side's intent.
+
+**`strict: true`** on required status checks forces every PR to be up to date, so an
+APPROVED green PR still sits `BEHIND`. Changing it is a branch-protection edit, not a
+per-PR action. Use `-F strict=false` (a `-f` sends the string `"false"` and GitHub
+422s) and re-list every required check context or the PATCH drops them.
 
 `BLOCKED` is not one cause — disambiguate before acting. `gh pr checks <n>`
 shows whether CI is `fail` (a real test failure: fix code, `gh run view <run-id>

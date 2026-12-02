@@ -22,7 +22,7 @@ git describe --tags
 git log --oneline -1
 ```
 
-## Updating from a fork (editable install)
+## Updating from a fork (git install)
 
 ### The problem
 
@@ -47,9 +47,14 @@ git merge upstream/main --no-edit
 git merge --abort
 git reset --hard upstream/main
 
-# 4. Reinstall to pick up new dependencies
-source venv/bin/activate
-pip install -e .
+# 4. Decide whether the dependency environment needs a rebuild. The gateway imports
+#    CODE from this source tree but loads DEPS from the committed uv env
+#    (~/.hermes/installs/<key>/environments/<id>/venv, Python 3.14.x) — NOT the stale
+#    in-tree `venv/` (a Python 3.11 leftover). Diff the dependency manifests:
+git diff <pre-merge-commit> HEAD -- pyproject.toml uv.lock
+#    Empty diff  -> no rebuild; a gateway restart alone picks up the merged code.
+#    Non-empty   -> rebuild: push fork main to origin, then run `hermes update` (it
+#                   detects the new fork tip and commits a fresh environment generation).
 ```
 
 ### When to hard-reset vs merge
@@ -83,9 +88,9 @@ git tag --sort=-v:refname | head -10
 
 ## Dependency management
 
-After updating, `pip install -e .` handles new dependencies. Watch for:
+Dependencies live in the committed uv environment (`~/.hermes/installs/<key>/environments/<id>/venv`), built by `pm/environments.py` — not the in-tree `venv/`. Rebuilding happens via `hermes update` (after the fork main is pushed ahead), never `pip install -e .`. To decide whether a rebuild is needed after a merge, diff the manifests: `git diff <pre-merge-commit> HEAD -- pyproject.toml uv.lock` (empty = skip). Watch for:
 - **Version conflicts**: Non-critical if from unrelated packages (e.g., mega-py wanting older tenacity)
-- **New packages**: `pip install -e .` will download and install them automatically
+- **New packages**: a rebuild via `hermes update` resolves and installs them automatically
 
 ## Pitfalls
 
@@ -112,9 +117,11 @@ After updating, `pip install -e .` handles new dependencies. Watch for:
 
 - **`HERMES_REDACT_SECRETS=true` redacts SOME keys in an env dump, not all — never treat a "redacted" dump as proof nothing leaked.** An agent can write its full process env into an external output (a GitHub PR review body, via `BASH_EXECUTION_STRING`) where the redactor masks keys it knows (e.g. `EDGEE_API_KEY=sk-edg...2SF8`, `NOTION_API_KEY=ntn_21...u8o2`) but lets others through in full (`AGENTMAIL_API_KEY`, `GOOGLE_CLIENT_SECRET`). After any leak, grep the ACTUAL emitted output for the full value — the redactor's coverage is the thing being tested, not your assumption about it. Leaked values also land in `state.db`/`state.db-wal` and session transcript files (`/root/.hermes/sessions/*.json`) because the tool result echoes them — scrub those too when rotating.
 
-- **`hermes update` is fork-only**: It checks `origin` (your fork), not `upstream` (NousResearch). If your fork hasn't synced with upstream, you're stuck on the old version until you manually fetch and reset/merge. The "Already up to date!" message is misleading in this context — it means your fork is up to date, not that Hermes itself is on the latest version.
+- **`hermes update` is fork-only**: It checks `origin` (your fork), not `upstream` (NousResearch). If your fork hasn't synced with upstream, you're stuck on the old version until you manually fetch and reset/merge. The "Already up to date!" message is misleading in this context — it means your fork is up to date, not that Hermes itself is on the latest version. Consequence: after a manual merge of `upstream/main` into the local checkout, `hermes update` will NOT rebuild the env until you push the merged main to `origin` — the push is the trigger the update check keys off.
+- **Pushing upstream's commits to the fork from a blob:none partial clone fails with `missing object`.** The checkout is `partialclonefilter=blob:none` with `origin` (fork) as promisor; upstream's history is absent from the fork, so git cannot fetch the missing blobs on demand mid-push and the push dies. Materialize the blobs from upstream first, then push: `git -c remote.upstream.partialclonefilter= fetch upstream main --refetch` — the `--refetch` is what forces the full object set. A plain no-filter `git fetch upstream main` returns instantly and fetches NOTHING: the promised-but-missing blobs are skipped, so the push keeps dying on one `missing object` at a time. Verify the repo is full with `git rev-list --objects --missing=print HEAD | grep -c '^?'` (expect `0`), then `env -u GITHUB_TOKEN git push origin main`. A large upstream gap is slow — run the push in the background and wait; a foreground timeout is not a failure, just a short timeout.
+- **Re-fetch `upstream/main` at the END of a slow update, before the final push.** Upstream is a fast-moving canary — tens of commits can land during a single merge-and-materialize pass, so a merge based on an earlier fetch is stale by the time you push. After materializing blobs, run `git fetch upstream main && git merge upstream/main --no-edit` again (usually a trivial second merge), then push.
 - **Hard reset loses fork history**: `git reset --hard upstream/main` discards all local commits. Before doing this, verify that local commits are either cherry-picks already in upstream (look for upstream PR numbers like `(#30858)`) or are safely stashed.
-- **Editable installs need explicit reinstall**: After pulling new code, `pip install -e .` is required to pick up new dependency declarations. Skipping this step means the old dependency set is used, which can cause import errors for new features.
+- **Dep changes need a committed-env rebuild, not `pip install -e .`**: The in-tree `venv/` is a stale Python 3.11 leftover and is NOT the runtime. The runtime env is the committed uv generation (`~/.hermes/installs/<key>/environments/<id>/venv`, Python 3.14.x). After pulling code that changes `pyproject.toml`/`uv.lock`, push the fork main to origin and run `hermes update` so it commits a fresh environment; running `pip install -e .` only touches the unused 3.11 venv and silently leaves the real runtime on old deps.
 - **PRing a code change to the fork: sync the fork main first.** The install's local `main` tracks upstream (via `hermes update`), so the fork's `main` drifts tens of thousands of commits stale — even files that don't exist on the fork yet. A PR branched off the stale fork main balloons to the whole gap. Fast-forward first: `git fetch upstream main && git push origin upstream/main:main` (fork main is unprotected; it's a pure fast-forward). Then branch from the synced main and re-apply your change — the target file has usually changed since your local HEAD, so a saved `git diff` won't apply cleanly; re-apply the logical edits with the patch tool against the fresh version, then `git checkout main && git stash pop` to restore the live install's working tree.
 
 - **PM dependency system — `no dependency environment is committed for this install` during an update is transient, not a real failure.** v0.21.6+ builds committed dependency generations via `pm/environments.py` under `~/.hermes/installs/<install_key>/environments/<id>/venv`, recorded in `~/.hermes/installs/<install_key>/facts.json`. An update can rebuild the whole tree (including a Python major-version bump); while it runs, every cron external worker fails its dependency boot with that `RuntimeError` and every cron job flips to `last_status: error` — it self-heals once `facts.json` commits the new environment. Diagnose before rotating keys or chasing the watchdog: read `facts.json` → `packages.venv.environment`; a lingering `source-completion-pending` file means the source tail is unfinished. The legacy in-tree `venv/` + `pip install -e .` is superseded by the committed generation.
