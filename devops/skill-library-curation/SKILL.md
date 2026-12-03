@@ -16,7 +16,7 @@ Curate the library by *shape*, not by raw token overlap. The target is class-lev
 
 ## Provenance (what the curator may touch)
 
-- **Agent-created** = on disk under `~/.hermes/skills/`, NOT in `.bundled_manifest`, NOT in `.hub/lock.json`. Only these are curated.
+- **Agent-created** = on disk under `~/.hermes/skills/`, NOT in `.bundled_manifest`, NOT in `.hub/lock.json`. Only these are curated. Each carries a `provenance: agent-created` frontmatter field (right after `name:`) — that marker is the machine-checkable signal that separates our skills from bundled/hub skills and from mattpocock engineering skills (which are symlinks into `.hermes/mattpocock-skills/` and have no such field). `sync-skills-to-github.py` now gates on the marker AND skips symlinks, so non-ours skills never leak into `Seven74AI/agent-skills`.
 - **Bundled** (`.bundled_manifest`) and **hub-installed** (`.hub/lock.json`) are off-limits — never patch/delete/consolidate them.
 - `tools/skill_usage.is_agent_created()` is the source of truth.
 - Lifecycle: `stale` = unused >30d (a flag, not removal); `archived` = idle ≥90d, moved to `.archive/` (recoverable, never auto-deleted).
