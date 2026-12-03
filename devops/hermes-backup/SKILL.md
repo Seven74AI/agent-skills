@@ -1,6 +1,6 @@
 ---
 name: hermes-backup
-provenance: agent-created
+provenance: ours
 description: "Use when backing up or restoring Hermes. Tigris S3, not git."
 version: 1.0.0
 author: Hermes Agent

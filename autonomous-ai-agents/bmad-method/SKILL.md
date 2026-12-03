@@ -1,6 +1,6 @@
 ---
 name: bmad-method
-provenance: agent-created
+provenance: ours
 description: Use when installing, setting up, or running the BMAD method.
 version: 1.0.0
 author: Hermes Agent

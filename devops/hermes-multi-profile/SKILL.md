@@ -1,6 +1,6 @@
 ---
 name: hermes-multi-profile
-provenance: agent-created
+provenance: ours
 description: Use when adding a second bot/profile to Hermes.
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: skill-library-curation
-provenance: agent-created
+provenance: ours
 description: Curate the Hermes agent-created skill library — survey skills, detect near-duplicates, patch stale/outdated skills, consolidate overlaps, and archive long-unused skills via `hermes curator` and `skill_manage`. Use when running the weekly curator pass, or when asked to clean up / consolidate / audit the skill library.
 version: 1.0.0
 platforms: [linux, macos, windows]
@@ -16,7 +16,7 @@ Curate the library by *shape*, not by raw token overlap. The target is class-lev
 
 ## Provenance (what the curator may touch)
 
-- **Agent-created** = on disk under `~/.hermes/skills/`, NOT in `.bundled_manifest`, NOT in `.hub/lock.json`. Only these are curated. Each carries a `provenance: agent-created` frontmatter field (right after `name:`) — that marker is the machine-checkable signal that separates our skills from bundled/hub skills and from mattpocock engineering skills (which are symlinks into `.hermes/mattpocock-skills/` and have no such field). `sync-skills-to-github.py` now gates on the marker AND skips symlinks, so non-ours skills never leak into `Seven74AI/agent-skills`.
+- **Agent-created** = on disk under `~/.hermes/skills/`, NOT in `.bundled_manifest`, NOT in `.hub/lock.json`. Only these are curated. Each carries a `provenance: ours` frontmatter field (right after `name:`) — the machine-checkable signal that these are *our* skills, as distinct from bundled/hub skills and from mattpocock engineering skills (symlinks into `.hermes/mattpocock-skills/`, no such field). `sync-skills-to-github.py` gates on the marker AND skips symlinks, so non-ours skills never leak into `Seven74AI/agent-skills`.
 - **Bundled** (`.bundled_manifest`) and **hub-installed** (`.hub/lock.json`) are off-limits — never patch/delete/consolidate them.
 - `tools/skill_usage.is_agent_created()` is the source of truth.
 - Lifecycle: `stale` = unused >30d (a flag, not removal); `archived` = idle ≥90d, moved to `.archive/` (recoverable, never auto-deleted).

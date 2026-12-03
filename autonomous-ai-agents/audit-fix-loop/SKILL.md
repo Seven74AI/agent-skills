@@ -1,6 +1,6 @@
 ---
 name: audit-fix-loop
-provenance: agent-created
+provenance: ours
 description: Self-correcting audit-fix-review-merge loop until a repo is clean.
 version: 2.2.0
 author: Hermes Agent

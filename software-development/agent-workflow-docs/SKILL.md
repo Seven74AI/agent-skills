@@ -1,6 +1,6 @@
 ---
 name: agent-workflow-docs
-provenance: agent-created
+provenance: ours
 description: "Use when editing or harmonizing agent workflow docs."
 version: 1.0.0
 author: Hermes Agent

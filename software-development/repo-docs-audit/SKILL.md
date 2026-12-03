@@ -1,6 +1,6 @@
 ---
 name: repo-docs-audit
-provenance: agent-created
+provenance: ours
 description: "Audit ADRs/plans/specs; flag stale files to remove."
 version: 1.0.0
 author: Hermes Agent

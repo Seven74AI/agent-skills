@@ -1,6 +1,6 @@
 ---
 name: disk-cleanup
-provenance: agent-created
+provenance: ours
 description: "Analyze disk usage and safely reclaim space when disk is critically full (≥75%). Systematic cleanup of caches, logs, temp files, and stale kanban workspaces."
 version: 1.12.0
 platforms: [linux]

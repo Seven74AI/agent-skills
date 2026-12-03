@@ -1,6 +1,6 @@
 ---
 name: vps-migration
-provenance: agent-created
+provenance: ours
 description: Full VPS migration playbook — backup to MacBook over Tailscale, destroy, rebuild from scratch. Covers Hermes Agent, kb-agent, MinIO, Firecrawl, Docker, systemd units, cron scripts.
 ---
 

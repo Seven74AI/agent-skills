@@ -1,6 +1,6 @@
 ---
 name: implement-loop
-provenance: agent-created
+provenance: ours
 description: "Use when driving a PRD + ready-for-agent issues to merged code autonomously (\"run full auto\"), on any coding-agent backend."
 version: 2.0.0
 author: Hermes Agent

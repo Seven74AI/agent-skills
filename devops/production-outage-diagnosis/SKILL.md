@@ -1,6 +1,6 @@
 ---
 name: production-outage-diagnosis
-provenance: agent-created
+provenance: ours
 description: Use when a prod deploy fails or app is down. Diagnose + fix.
 platforms: [linux]
 ---

@@ -1,6 +1,6 @@
 ---
 name: kb-agent
-provenance: agent-created
+provenance: ours
 description: "Use when working on the kb-agent ingestion pipeline."
 version: 1.0.0
 author: Hermes Agent

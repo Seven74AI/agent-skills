@@ -1,6 +1,6 @@
 ---
 name: music-library
-provenance: agent-created
+provenance: ours
 description: Use when developing the music-library app.
 ---
 

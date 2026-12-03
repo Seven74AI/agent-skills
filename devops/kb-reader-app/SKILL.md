@@ -1,6 +1,6 @@
 ---
 name: kb-reader-app
-provenance: agent-created
+provenance: ours
 description: "Use when editing the KB Reader web app (kb.sevend.io)."
 version: 1.0.0
 platforms: [linux]

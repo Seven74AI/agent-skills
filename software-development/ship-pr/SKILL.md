@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-provenance: agent-created
+provenance: ours
 description: "Use when shipping a PR through the autonomous merge loop."
 version: 1.0.1
 author: Hermes Agent

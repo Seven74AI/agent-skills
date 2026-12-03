@@ -1,6 +1,6 @@
 ---
 name: cursor
-provenance: agent-created
+provenance: ours
 description: Delegate coding, review, audit, or research to Cursor cloud agents.
 version: 1.2.0
 author: Hermes Agent

@@ -1,6 +1,6 @@
 ---
 name: hermes-maintenance
-provenance: agent-created
+provenance: ours
 description: Update, install, and maintain the Hermes Agent installation — fork-based editable installs, dependency management, and version troubleshooting.
 ---
 
