@@ -7,6 +7,19 @@ description: Use when sweeping docs for stale temporal language.
 
 Recurring cron across 4 repos (music-library, kb-agent, the-swarm=/root/repo, agent-workflow). Remove/rephrase temporal language that will rot. Open one PR per repo (branch off main, never merge). Skip repos with nothing stale.
 
+## Isolated workspaces (SHARED-TREE GUARD)
+
+Sweep in the dedicated worktrees, never in the shared trees:
+- music-library → `/root/agent-worktrees/docs-sweep/music-library`
+- kb-agent → `/root/agent-worktrees/docs-sweep/kb-agent`
+- the-swarm → `/root/agent-worktrees/docs-sweep/the-swarm`
+- agent-workflow → `/root/agent-worktrees/docs-sweep/agent-workflow`
+
+Each is a detached-HEAD worktree at `origin/main`. Branch with
+`git fetch origin main && git checkout -b <branch> origin/main` — never
+`git checkout main`. Never `git reset --hard`, `git clean -fd`,
+`git checkout -f`, or `git branch -D` in a shared tree.
+
 ## Scope — scan only living docs
 - `docs/` (decisions/ADRs, specs, guides) and top-level `*.md` (`CONTEXT.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`).
 - EXCLUDE dated session artifacts: `_bmad-output/` (the-swarm). "today" there means "as of that session" — a historical record; do not touch.
