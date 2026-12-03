@@ -1,5 +1,6 @@
 ---
 name: llm-client-integration
+provenance: agent-created
 description: "Use when calling an LLM from code. Reasoning truncation."
 version: 1.0.0
 author: Hermes Agent

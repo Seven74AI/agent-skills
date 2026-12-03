@@ -1,5 +1,6 @@
 ---
 name: bmad-method
+provenance: agent-created
 description: Use when installing, setting up, or running the BMAD method.
 version: 1.0.0
 author: Hermes Agent
@@ -78,6 +79,7 @@ claude -p "Run the bmad-build-auto skill to implement this intent, oneshot route
 - `Task` in `--allowedTools` is REQUIRED — the workflow spawns in-session subagents (Claude Code's Task tool). Omit it → halt `no subagents`.
 - `--dangerously-skip-permissions` is blocked under root/sudo. Use the `--allowedTools` + `--permission-mode acceptEdits` shape.
 - Invoke by skill NAME in the prompt so Claude Code matches the skill.
+- Write the intent as a self-contained file in scratch (outside the repo): Required deltas / Boundaries / Environment (pinned node + "commit locally, do not push/PR/merge"). The worker has no other context; point it at the issue number via `gh issue view` for full acceptance criteria.
 - A successful run ends `status: built`, commits LOCALLY, NEVER pushes. Hermes does push/PR/App-identity merge afterward — the parent-opens-PR pattern is unchanged.
 - Budget: a ~10-line feature ≈ sonnet/high + quick review = ~$0.30, ~1 min. CLI 2.1.x (e.g. 2.1.322) has NO `--set` and NO `--max-turns` flag — passing either fails immediately with `error: unknown option`. Cap spend with `--max-budget-usd <n>`; the ticket's `risk` (low/med/high) drives review depth via BMAD defaults.
 
@@ -100,7 +102,10 @@ For a multi-story epic on a review-required repo:
 - Confirm the delivery model BEFORE building: (a) per-story PRs merged in dependency order, or one epic branch; and (b) whether to checkpoint after the first story. The user's default is per-story PRs with a checkpoint after story 1 before continuing.
 - Land shared design/spec docs first as their own clean docs-only PR (see Pitfalls), then branch each story off the updated main.
 - One `claude -p` per story → verify → open PR → approve via app → watch CI → squash merge (the PR merge gate above), in dependency order.
-- Pause at human-in-the-loop gates — a story whose review needs a person to confirm a render (e.g. a favicon) — do not auto-merge past them.
+- Pause at human-in-the-loop gates — a story whose review needs a person to confirm a render (e.g. a favicon). Have the worker commit the render image, embed it in the PR body via its raw.githubusercontent.com URL, sanity-check it yourself first (vision), then ask the user to confirm and merge only on an explicit yes.
+- Parallel stories (independent of each other, e.g. "build X/Y/Z in parallel") run in SEPARATE git worktrees — one `claude -p` per worktree, never two builds in the same working tree (they clobber each other's files). `git worktree add -b <branch> <path> main` per story, `npm ci` in each, prepend the pinned node in-command.
+- After each merge, sync the local tree with `git pull --ff-only origin main` — never `git reset --hard origin/main`, which the terminal consent gate flags as destructive and blocks (and blocks the whole compound command; run `gh pr merge` as its own command, separate from any local-tree sync).
+- Track the board as stories move (when the epic has a GitHub Project): `gh project item-edit --id <item> --project-id <proj> --field-id <status-field-id> --single-select-option-id <opt>` — set a story In Progress at dispatch and Done on merge. Read the Status column's option ids via GraphQL (`ProjectV2SingleSelectField.options`); `gh project field-list` lists the field ids but not the option ids.
 
 ## gds module (Game Dev Studio)
 
@@ -154,6 +159,9 @@ BMAD uses ONE `claude -p` session that fans out internally via Task subagents. T
 - **The worker cannot write `.npmrc` (and similar dotfiles) — Claude Code's permission harness flags them "sensitive file" and denies the Write.** The dev agent will not work around it and leaves the task unchecked. The orchestrator writes the file directly (its own file tools are not under that harness) and flips the story status.
 - **gds-dev-story leaves the story `in-progress`, not `review`, when it hits an item only the orchestrator/user can resolve** (repo-settings changes like enabling GitHub Pages, or a file write the harness denied). Resolve those items, then mark the story `done` in sprint-status.yaml and the story file yourself.
 - **Verify the implementation, not just the worker's summary.** After gds-dev-story, independently run `npm ci && npm run typecheck && npm run lint && npm test && npm run build` before committing — the agent's "all checks pass" must be reproduced.
+- **Parallel builds cause load-induced flaky test timeouts** — when several worktrees build at once, a full local `vitest run` times out in unrelated tests (and the worker may dodge it by committing `--no-verify`). Verify each story with typecheck + lint + build + a targeted `vitest run <new-test-files>` locally, and let CI run the full suite + playwright in isolation.
+- **The shared main tree can be hijacked by another session — never `git checkout`/`git pull` the canonical clone.** A parallel agent or the user in another session may switch it to an unrelated branch mid-run. Do all build work in worktrees; merge via `gh pr merge` (remote, never touches the local checkout) and read main's state with `git fetch` + ref-qualified commands (`git log origin/main`), never by checking out `main`.
+- **Parallel story branches off the same base conflict on shared files when merged one-by-one.** A story branched from the older base still carries the pre-sibling shape of a file a sibling already rewrote (e.g. a sheet component). Resolve: `git rebase origin/main`, and inside the conflict keep the NEWER structural side and re-apply only THIS story's edits. During rebase the roles invert — `git checkout --ours <file>` returns the base you're rebasing onto (newer main), not your branch. Then patch the story's own hunks back in, `git add` + `git rebase --continue`, verify typecheck/build/targeted tests, and `git push --force-with-lease`. Force-push (like `reset --hard`) trips the terminal consent gate — get explicit user approval before pushing.
 - **Native modules are ABI-pinned to the node that built them — after switching the repo's node version, rebuild before the first test run.** A tree installed under Node 22 fails under Node 24 at Prisma's test setup with `NODE_MODULE_VERSION 127 vs 137` (better-sqlite3), which looks like a code bug but is a stale build. Run `npm rebuild` (fast) or `npm ci` (clean) under the pinned node.
 - **Design/spec sources often sit on an unmerged branch polluted with vendored tooling.** When a story says its sources are "on branch X until merged to main", extract only the needed files via `git checkout origin/<branch> -- <path>` into a clean docs-first PR. Never merge the whole branch — it can carry 1000+ vendored skill/runtime files that don't belong on main.
 - **A GitHub Actions Pages `deploy` job gated on `github.event_name == 'push'` is SKIPPED by `gh workflow run`** (which fires a `workflow_dispatch` event). Trigger the Pages deploy by pushing to the branch, not by re-running the workflow.

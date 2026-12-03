@@ -1,5 +1,6 @@
 ---
 name: cloudflare-tunnel-hosting
+provenance: agent-created
 description: "Expose self-hosted services via Cloudflare Tunnel + Access."
 version: 1.0.0
 platforms: [linux, macos]

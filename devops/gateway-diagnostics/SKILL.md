@@ -1,5 +1,6 @@
 ---
 name: gateway-diagnostics
+provenance: agent-created
 description: Diagnose Hermes gateway issues — unresponsive platforms, message delivery failures, connection drops, and health checks.
 platforms: [linux]
 ---

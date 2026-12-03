@@ -1,5 +1,6 @@
 ---
 name: skill-library-curation
+provenance: agent-created
 description: Curate the Hermes agent-created skill library — survey skills, detect near-duplicates, patch stale/outdated skills, consolidate overlaps, and archive long-unused skills via `hermes curator` and `skill_manage`. Use when running the weekly curator pass, or when asked to clean up / consolidate / audit the skill library.
 version: 1.0.0
 platforms: [linux, macos, windows]

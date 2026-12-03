@@ -1,5 +1,6 @@
 ---
 name: claude-code-agents
+provenance: agent-created
 description: Use when delegating code/review to Claude Code (Anthropic).
 version: 1.2.0
 author: Hermes Agent

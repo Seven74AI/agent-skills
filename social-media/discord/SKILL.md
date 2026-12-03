@@ -1,5 +1,6 @@
 ---
 name: discord
+provenance: agent-created
 description: "Send messages/files to Discord via bot REST API."
 version: 1.0.0
 author: Hermes Agent

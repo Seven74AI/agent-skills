@@ -1,5 +1,6 @@
 ---
 name: topdown-shooter-deploy
+provenance: agent-created
 description: "Use when user says 'update'/'deploy' for topdown-shooter."
 version: 1.0.0
 author: Hermes Agent

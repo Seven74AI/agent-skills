@@ -1,5 +1,6 @@
 ---
 name: docs-staleness-sweep
+provenance: agent-created
 description: Use when sweeping docs for stale temporal language.
 ---
 

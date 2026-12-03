@@ -1,5 +1,6 @@
 ---
 name: agent-dispatch
+provenance: agent-created
 description: "Route coding/review/research to the right sub-agent (cursor/claude/codex/opencode) and never miss a needs-input signal. Use when dispatching sub-agents from a loop."
 version: 1.1.0
 author: Hermes Agent
